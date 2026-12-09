@@ -1,6 +1,6 @@
 """Service for checking the availability of the system."""
 
-from httpx import AsyncClient, HTTPError
+from httpx2 import AsyncClient, HTTPError
 from vo_models.vosi.availability import Availability
 
 __all__ = ["AvailabilityService"]
