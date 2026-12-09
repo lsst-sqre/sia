@@ -32,8 +32,8 @@ dependencies = [
     "pydantic-xml",
     "python-multipart",
     "requests",
-    "rubin-repertoire>=3",
-    "safir[kafka]>=14.1.2",
+    "rubin-repertoire>=4",
+    "safir[kafka]>=16",
     "sentry-sdk>=2",
     "structlog",
     "uvicorn[standard]",
@@ -56,10 +56,11 @@ build-backend = "setuptools.build_meta"
 dev = [
     "asgi-lifespan",
     "coverage[toml]>=5.0.2",
-    "httpx",
+    "httpx2",
     "pytest",
     "pytest-asyncio",
     "pytest-cov",
+    "pytest-httpx2",
     "pytest-sugar",
     "respx",
     "uv",
@@ -135,6 +136,9 @@ warn_untyped_fields = true
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"
 asyncio_mode = "strict"
+markers = [
+    "httpx2: implemented by pytest-httpx2 but not registered correctly"
+]
 filterwarnings = [
     # dataclasses-avroschema hasn't been fully updated for Python 3.14
     "ignore:.*'_UnionGenericAlias' is deprecated.*:DeprecationWarning",
