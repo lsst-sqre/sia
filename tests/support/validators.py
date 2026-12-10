@@ -1,7 +1,7 @@
 """Validators for testing the responses of the API."""
 
 from defusedxml import ElementTree as DefusedET
-from httpx import Response
+from httpx2 import Response
 
 
 def validate_response(
