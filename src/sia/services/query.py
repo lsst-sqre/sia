@@ -4,9 +4,12 @@ import asyncio
 import io
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
+from astropy.io.votable.tree import VOTableFile
 from lsst.daf.butler import Butler
 from lsst.dax.obscore import ExporterConfig, siav2
+from lsst.dax.obscore.siav2 import SIAv2Parameters
 from safir.sentry import duration
 from structlog.stdlib import BoundLogger
 
@@ -84,24 +87,22 @@ class QueryService:
                 logger.info("Starting SIA query execution")
 
                 # Execute the query
-                table_as_votable = await asyncio.to_thread(
-                    siav2.siav2_query,
-                    self._butler,
-                    self._obscore_config,
+                (
+                    table_as_votable,
+                    queue_elapsed,
+                    query_elapsed,
+                ) = await asyncio.to_thread(
+                    self._run_query,
                     params,
-                    query_url=query_url,
-                    query_string=query_string,
+                    query_url,
+                    query_string,
+                    datetime.now(tz=UTC),
                 )
 
                 query_duration = time.time() - query_start_time
                 logger.info(
                     "SIA query execution completed",
                     query_duration_seconds=round(query_duration, 3),
-                )
-
-                # Publish success event
-                await self._events.sia_query_succeeded.publish(
-                    SIAQuerySucceeded(duration=duration(span), username=user)
                 )
             except Exception as e:
                 query_duration = time.time() - query_start_time
@@ -129,8 +130,24 @@ class QueryService:
             # hope that enough of the code drops the GIL that it doesn't block
             # the main execution thread.
             conversion_start_time = time.time()
+            result_start = datetime.now(tz=UTC)
             result = await asyncio.to_thread(to_xml)
+            result_elapsed = datetime.now(tz=UTC) - result_start
             conversion_duration = time.time() - conversion_start_time
+            total_elapsed = duration(span)
+
+        # Publish success event
+        await self._events.sia_query_succeeded.publish(
+            SIAQuerySucceeded(
+                username=user,
+                duration=total_elapsed,
+                queue_elapsed=queue_elapsed,
+                query_elapsed=query_elapsed,
+                result_elapsed=result_elapsed,
+                rows=len(table_as_votable.get_first_table().array),
+                result_size=len(result),
+            )
+        )
 
         total_duration = time.time() - start_time
         logger.info(
@@ -140,3 +157,40 @@ class QueryService:
             conversion_duration_seconds=round(conversion_duration, 3),
         )
         return result
+
+    def _run_query(
+        self,
+        params: SIAv2Parameters,
+        query_url: str,
+        query_string: str,
+        submitted: datetime,
+    ) -> tuple[VOTableFile, timedelta, timedelta]:
+        """Run the SIA query in a worker thread.
+
+        Parameters
+        ----------
+        params
+            Parsed SIAv2 parameters.
+        query_url
+            URL the user sent the query to.
+        query_string
+            Plain text description of the query parameters.
+        submitted
+            When the query was handed to the thread pool.
+
+        Returns
+        -------
+        tuple
+            The resulting VOTable, how long the query waited for a worker
+            thread, and how long the query itself took.
+        """
+        start = datetime.now(tz=UTC)
+        queue_elapsed = start - submitted
+        votable = siav2.siav2_query(
+            self._butler,
+            self._obscore_config,
+            params,
+            query_url=query_url,
+            query_string=query_string,
+        )
+        return votable, queue_elapsed, datetime.now(tz=UTC) - start
