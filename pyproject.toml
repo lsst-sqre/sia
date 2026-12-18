@@ -34,7 +34,7 @@ dependencies = [
     "requests",
     "rubin-repertoire>=3",
     "safir[kafka]>=14.1.2",
-    "sentry-sdk>=2",
+    "sentry-sdk>=3.1,<4",
     "structlog",
     "uvicorn[standard]",
     "vo-models",
@@ -175,3 +175,6 @@ skip_fragments = "_template.md.jinja"
 "sia" = ["templates/*.xml"]
 
 [tool.setuptools_scm]
+
+[tool.uv.sources]
+safir = { git = "https://github.com/lsst-sqre/safir", branch = "tickets/DM-57358" }
