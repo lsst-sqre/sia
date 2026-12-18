@@ -3,23 +3,26 @@
 import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from re import Pattern
 from typing import Any
 
 import sentry_sdk
-from safir.sentry import (
-    SentryConfig,
-    before_send_handler,
-    should_enable_sentry,
-)
-from sentry_sdk.tracing import Span
-from sentry_sdk.types import Event
+from safir.sentry import SentryConfig, initialize_sentry, should_enable_sentry
+from sentry_sdk.traces import Span
+from sentry_sdk.types import Event, Hint
 
 __all__ = ["capturing_start_span", "enable_sentry"]
 
 
-def _before_send_filter(event: Event, hint: dict[str, Any]) -> Event | None:
-    """Filter out ValueError errors from Sentry events."""
+def _filter_usage_errors(event: Event, hint: Hint) -> Event | None:
+    """Filter out ValueError and UsageFaultError errors from Sentry events.
+
+    This is installed as an event processor rather than a ``before_send``
+    handler because `safir.sentry.initialize_sentry` sets ``before_send``
+    itself. Event processors run before ``before_send``, so events that are
+    not dropped here are still passed to Safir's handler.
+    """
     if "exc_info" in hint:
         exc_type, _, _ = hint["exc_info"]
         if exc_type is ValueError or exc_type.__name__ == "UsageFaultError":
@@ -36,7 +39,7 @@ def _before_send_filter(event: Event, hint: dict[str, Any]) -> Event | None:
             if isinstance(message, str) and "UsageFaultError" in message:
                 return None
 
-    return before_send_handler(event, hint)
+    return event
 
 
 def _make_traces_sampler(
@@ -67,7 +70,7 @@ def _make_traces_sampler(
         exclude_patterns = []
 
     def traces_sampler(context: dict[str, Any]) -> float:
-        """Determine the sample rate for a transaction.
+        """Determine the sample rate for a trace.
 
         Parameters
         ----------
@@ -100,9 +103,10 @@ def _make_traces_sampler(
 def enable_sentry(release: str) -> None:
     """Enable Sentry telemetry.
 
-    Ideally this would use `safir.sentry.initialize_sentry` directly, but it
-    doesn't currently have support for overriding the ``before_send``
-    parameter or excluding routes from trace samplers.
+    This uses `safir.sentry.initialize_sentry`, so it gets Safir's defaults
+    for what data is sent to Sentry and for creating events from logged
+    errors. In addition, it filters out errors caused by bad user input and
+    excludes the health check routes from trace sampling.
 
     Parameters
     ----------
@@ -119,23 +123,27 @@ def enable_sentry(release: str) -> None:
         original_rate=config.traces_sample_rate,
         exclude_patterns=["/", re.compile(r"^/healthcheck(/.*)?$")],
     )
-    sentry_sdk.init(
-        dsn=config.dsn,
-        environment=config.environment,
-        before_send=_before_send_filter,
-        traces_sampler=sampler,
-    )
+    sentry_sdk.get_global_scope().add_event_processor(_filter_usage_errors)
+    initialize_sentry(release=release, traces_sampler=sampler)
 
 
 @contextmanager
 def capturing_start_span(op: str, **kwargs: Any) -> Generator[Span]:
-    """Start a span, set the start time in the context and capture errors."""
-    with sentry_sdk.start_span(op=op, **kwargs) as span:
-        context = {"phase": op, "started_at": span.start_timestamp}
+    """Start a span, set the start time in the context and capture errors.
+
+    The span name defaults to the operation. Any other keyword arguments are
+    passed to `sentry_sdk.start_span`.
+    """
+    kwargs.setdefault("name", op)
+    attributes = {"sentry.op": op, **kwargs.pop("attributes", {})}
+    with sentry_sdk.start_span(attributes=attributes, **kwargs) as span:
+        # Spans that aren't sampled have no start time.
+        started_at = span.start_timestamp or datetime.now(tz=UTC)
+        context = {"phase": op, "started_at": started_at}
         sentry_sdk.get_isolation_scope().set_context("phase", context)
         sentry_sdk.get_isolation_scope().set_tag("phase", op)
 
-        span.set_tag("started_at", span.start_timestamp)
+        span.set_attribute("started_at", started_at.isoformat())
 
         try:
             yield span

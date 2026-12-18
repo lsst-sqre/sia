@@ -75,9 +75,9 @@ class QueryService:
         logger.info("SIA query started", params=params)
 
         with capturing_start_span("sia_query") as span:
-            span.set_data("query", params)
-            span.set_data("query_id", query_id)
-            span.set_data("user", user)
+            span.set_attribute("query", query_string)
+            span.set_attribute("query_id", query_id)
+            span.set_attribute("user", user)
 
             try:
                 query_start_time = time.time()
