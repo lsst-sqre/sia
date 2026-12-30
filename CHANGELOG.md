@@ -7,6 +7,16 @@ Find changes for the upcoming release in the project's [changelog.d directory](h
 
 <!-- scriv-insert-here -->
 
+<a id='changelog-3.1.0'></a>
+## 3.1.0 (2026-12-30)
+
+### Other changes
+- Migrate to Safir 16 and httpx2
+- Upload docs to Docverse on published releases
+- Authenticate the Docverse upload with GitHub OIDC
+- Publish docs to Docverse and adopt documenteer 2.5.0b4
+- Update dependencies
+
 <a id='changelog-3.0.0'></a>
 ## 3.0.0 (2026-09-22)
 
