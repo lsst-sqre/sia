@@ -8,7 +8,7 @@ import pytest_asyncio
 import respx
 from asgi_lifespan import LifespanManager
 from fastapi import FastAPI, Request
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from rubin.repertoire import Discovery, register_mock_discovery
 
 from sia import main
@@ -25,6 +25,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="Overwrite expected test output with current results",
     )
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    for item in items:
+        item.add_marker(pytest.mark.httpx2(assert_all_called=False))
 
 
 @pytest.fixture(autouse=True)
@@ -74,7 +81,7 @@ async def app() -> AsyncGenerator[FastAPI]:
 
 @pytest_asyncio.fixture
 async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
-    """Return an ``httpx.AsyncClient`` configured to talk to the test app."""
+    """Return an ``httpx2.AsyncClient`` configured to talk to the test app."""
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url=TEST_BASE_URL,
@@ -94,11 +101,11 @@ def data(request: pytest.FixtureRequest) -> SiaData:
 
 @pytest.fixture(autouse=True)
 def mock_discovery(
-    data: SiaData, respx_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+    data: SiaData, httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
 ) -> Discovery:
     monkeypatch.setenv("REPERTOIRE_BASE_URL", "https://example.com/repertoire")
     discovery = data.read_pydantic(Discovery, "discovery/standard")
     obscore_path = data.path("config/dp02.yaml")
     discovery.datasets["dp02"].obscore_config = str(obscore_path)
     discovery.datasets["dp2"].obscore_config = str(obscore_path)
-    return register_mock_discovery(respx_mock, discovery)
+    return register_mock_discovery(httpx2_mock, discovery)

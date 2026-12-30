@@ -3,12 +3,12 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 
 from sia.config import config
 
 if TYPE_CHECKING:
-    from httpx import AsyncClient
+    from httpx2 import AsyncClient
 
 
 def assert_response(response: Response) -> None:
